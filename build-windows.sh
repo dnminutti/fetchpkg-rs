@@ -12,7 +12,7 @@ cargo build --release --target "$target"
 loader=$(find "$out" -path '*/x64/WebView2Loader.dll' -print -quit)
 mkdir -p "$folder"
 cp "$out/fetchpkg-gui.exe" "$loader" "$folder/"
-cp ../LICENSE "$folder/LICENSE.txt"
+cp LICENSE "$folder/LICENSE.txt"
 rm -f "$folder.zip"
 (cd dist && python3 -m zipfile -c fetchpkg-gui-windows-x64.zip fetchpkg-gui-windows-x64)
 echo "Built $folder.zip"

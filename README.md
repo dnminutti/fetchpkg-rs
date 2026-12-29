@@ -1,150 +1,196 @@
-# FetchPkg for Windows
+# FetchPkg para Linux y Windows
 
-A Windows GUI reimplementation of the download workflow used by
-[`ps5-payload-dev/fetchpkg`](https://github.com/ps5-payload-dev/fetchpkg).
-It downloads official PlayStation package data referenced by Sony JSON manifests,
-merges manifest pieces directly into the final PKG, and also supports direct
-single-PKG URLs when no JSON manifest exists.
+Descarga paquetes oficiales de PlayStation desde los servidores de Sony, une sus piezas en un solo
+`.pkg` y verifica el resultado. Es un fork en Rust de
+[drakmor/fetchpkg-gui](https://github.com/drakmor/fetchpkg-gui); la versión original en C# está en
+[`csharp/`](csharp/README.md).
 
-**Rust version for Linux and Windows:** see [`linux/`](linux/README.md).
+![Ventana principal](docs/01-inicio.png)
 
-## Implemented features
+- [Instalación](#instalación)
+- [Cómo usarlo](#cómo-usarlo)
+- [Opciones](#opciones)
+- [Problemas frecuentes](#problemas-frecuentes)
+- [Compatibilidad](#compatibilidad)
+- [Desarrollo](#desarrollo)
 
-- Native Windows Forms interface for Visual Studio 2022 and .NET 8.
-- Package queue with pause, resume, cancel, retry status, speed and ETA.
-- Parallel HTTP range downloading inside large manifest pieces.
-- Parallel downloading of independent manifest pieces.
-- Configurable connection count and segment size.
-- SHA-1 and SHA-256 verification of manifest pieces.
-- Automatic re-download of only the failed piece after a hash mismatch.
-- Crash/cancel-safe resume state in `<file>.fetchpkg.state.json`.
-- NTFS sparse output through `FSCTL_SET_SPARSE`; setting the final logical length
-  does not reserve the whole PKG on disk in advance.
-- Proxy support through `SocketsHttpHandler`.
-- Optional **Ignore SSL errors (unsafe)** mode for both package HTTP requests and
-  the embedded PROSPEROPatches WebView2 browser. It is disabled by default.
-- Embedded PROSPEROPatches browser using Microsoft Edge WebView2:
-  - direct lookup by `PPSAxxxxx`;
-  - search by game name using the site's own current interface;
-  - selection of game updates and additional content;
-  - interception of selected official Sony `.json` or `.pkg` links;
-  - a page scanner for collecting multiple visible download links.
-- Exact PS5 `_sc.pkg` → `.json` conversion while preserving the complete
-  `/app/info/<revision>/f_<hash>/` path.
-- PS5 `/app/pkg/` links are never guessed into JSON URLs: their manifest can use
-  a different revision and hash. The UI asks for the JSON or `_sc.pkg` link instead.
-- Legacy PS4 sibling-manifest conversion remains available for `ppkgo` links.
+## Instalación
 
-## Why WebView2 is used for PROSPEROPatches
+### Linux
 
-PROSPEROPatches does not publish a stable public API contract. Calling a private
-endpoint would make the application break whenever the site changes its frontend.
-The embedded WebView2 control runs the actual site, so its search, region switch,
-update list and additional-content list remain authoritative. The application only
-intercepts the final public PlayStation download link chosen by the user.
-
-## Requirements
-
-- Windows 10 or Windows 11 x64.
-- Visual Studio 2022 with the **.NET desktop development** workload, or the .NET 8 SDK.
-- Microsoft Edge WebView2 Runtime. It is normally already present on supported Windows versions.
-- NTFS is recommended. Sparse mode is attempted on other filesystems but can be unavailable.
-
-## Build in Visual Studio
-
-1. Open `FetchPkg.Windows.sln`.
-2. Allow NuGet to restore `Microsoft.Web.WebView2`.
-3. Select `Release` and `Any CPU` or `x64`.
-4. Build and run `FetchPkg.Win`.
-
-Command-line build:
-
-```bat
-build.cmd
+```sh
+./install.sh               # solo para tu usuario, sin root; lo añade al menú
+./install.sh --uninstall   # lo desinstala
 ```
 
-Publish a framework-dependent x64 build:
+Instala `dist/fetchpkg-gui` si existe; si no, lo compila (necesita Rust 1.92 o posterior). También
+puedes ejecutar ese archivo directamente, sin instalar nada.
 
-```bat
-publish-win-x64.cmd
+### Windows 10 y 11 (64 bits)
+
+1. En [Actions](https://github.com/dnminutti/fetchpkg-rs/actions/workflows/rust.yml), abre la última
+   ejecución correcta y descarga `fetchpkg-gui-windows-x64` (hay que iniciar sesión en GitHub).
+2. Descomprímelo y abre `fetchpkg-gui.exe`.
+
+Si tu `.zip` incluye `WebView2Loader.dll`, déjalo junto al `.exe`: esa variante no arranca sin él.
+
+No necesita instalación ni .NET. El programa no está firmado, así que Windows puede mostrar un aviso la
+primera vez.
+
+![Una descarga con la versión de Windows, ejecutada en Wine](docs/08-windows.png)
+
+> En cada cambio, GitHub prueba en Windows el motor de descargas y el navegador integrado. La ventana
+> principal solo se ha probado en Wine.
+
+## Cómo usarlo
+
+Al abrir el programa aparece una guía rápida. Marca **No volver a mostrar** si no quieres verla más; el
+botón **Guía**, abajo a la derecha, la vuelve a abrir.
+
+![Guía rápida](docs/09-guia.png)
+
+Los paquetes `DEMO` de las capturas son archivos de prueba servidos localmente, no juegos reales.
+
+### 1. Elige la carpeta de destino
+
+Escríbela en **Output folder** o pulsa **Browse…**. Comprueba que haya espacio para el paquete completo.
+
+### 2. Busca la actualización
+
+Pulsa **PROSPEROPatches…**, escribe el código del juego (`PPSAxxxxx`) o su nombre y pulsa **Search**.
+
+![Navegador integrado con la página de un juego, mientras carga sus parches](docs/02-navegador.png)
+
+Cuando cargue la lista de parches, abre la versión que quieras y haz clic en su enlace **JSON** o
+**SC**. El enlace pasa solo a la cola.
+
+También puedes pulsar **Find download links** para ver todos los enlaces útiles de la página, marcar
+los que quieras y pulsar **Add selected**:
+
+![Selector de enlaces sobre una página de demostración](docs/03-selector.png)
+
+Para volver a la cola, cierra la ventana del navegador o cambia a la ventana principal.
+
+> El sitio muestra anuncios que pueden parecer botones de descarga. Usa solo los enlaces JSON o SC.
+
+### 3. O pega el enlace a mano
+
+Pega uno o varios enlaces en **Manifest or PKG URL** y pulsa **Enter** o **Add**.
+
+| Enlace | ¿Sirve? |
+| --- | --- |
+| `https://sgst.prod.dl.playstation.net/…/app/info/…/….json` | Sí |
+| `https://sgst.prod.dl.playstation.net/…/app/info/…/…_sc.pkg` | Sí, se convierte en su JSON |
+| `https://sgst.prod.dl.playstation.net/…/app/pkg/…_0.pkg` | No, es solo una pieza |
+| `https://www.prosperopatches.com/PPSAxxxxx` | No, es una página; ábrela con **PROSPEROPatches…** |
+
+![Cola con tres paquetes añadidos](docs/04-cola.png)
+
+### 4. Inicia la descarga
+
+Los enlaces de PS5 necesitan **Ignore SSL errors (unsafe)**, que viene marcado
+([por qué](#error-de-certificado)). Pulsa **Start all**, o selecciona filas y pulsa **Start selected**. Se descargan de una en una.
+
+![Una descarga completada, otra en curso y otra en espera](docs/05-descargando.png)
+
+- **Pause**, **Resume** y **Cancel** actúan sobre las filas seleccionadas.
+- Ctrl y Mayús permiten seleccionar varias filas.
+- **Remove** quita la fila de la lista.
+
+### 5. Recoge el archivo
+
+Cuando el estado sea **Completed**, las piezas ya están unidas en un solo `.pkg`. Haz doble clic en la
+fila, o pulsa **Open folder**, para ver el archivo.
+
+![Todas las descargas completadas](docs/06-completado.png)
+
+El programa solo descarga: no instala paquetes, no los descifra ni evita licencias.
+
+### Continuar una descarga interrumpida
+
+Vuelve a añadir el mismo enlace con la misma carpeta de destino e iníciala. No borres el archivo
+`.fetchpkg.state.json` que está junto al `.pkg`: guarda el progreso y desaparece al terminar.
+
+## Opciones
+
+| Opción | Para qué sirve | Valor inicial |
+| --- | --- | --- |
+| **Connections** | Conexiones simultáneas; más no siempre es más rápido | 8 |
+| **Segment MiB** | Tamaño de cada parte que se pide al servidor | 16 |
+| **Sparse files** | Ocupa disco a medida que descarga, en vez de reservarlo todo al inicio | Sí |
+| **Verify piece hashes** | Comprueba cada pieza y vuelve a descargar las dañadas | Sí |
+| **Ignore SSL errors (unsafe)** | No comprueba los certificados, tampoco en el navegador integrado | Sí |
+| **Proxy** | Dirección `http://` o `socks5://` | Vacío |
+
+Se guardan en `~/.config/fetchpkg-gui/settings.json` o, en Windows, en
+`%APPDATA%\fetchpkg-gui\settings.json`.
+
+## Problemas frecuentes
+
+### «Link not added»
+
+El enlace no es de un paquete completo. Suele pasar al pegar la dirección de la página del juego en
+vez del enlace JSON o SC.
+
+![Aviso de enlace no válido](docs/07-enlace-rechazado.png)
+
+### Error de certificado
+
+Sony firma `sgst.prod.dl.playstation.net` con una autoridad privada que ningún sistema reconoce. Marca
+**Ignore SSL errors (unsafe)**, si lo habías desmarcado, y vuelve a iniciar la descarga. Con esa opción
+nada demuestra que el servidor sea de Sony, así que úsala solo en una red de confianza.
+
+### El sitio se abre en mi navegador habitual
+
+Falta el componente que muestra la web. Copia el enlace JSON o SC y pégalo en el programa, o instálalo.
+En Windows es
+[Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). En Linux es
+WebKitGTK:
+
+| Distribución | Paquete |
+| --- | --- |
+| Arch | `webkit2gtk-4.1` |
+| Debian, Ubuntu | `libwebkit2gtk-4.1-0` |
+| Fedora | `webkit2gtk4.1` |
+| openSUSE | `libwebkit2gtk-4_1-0` |
+
+### «Browse…» no abre nada
+
+En Linux hace falta un portal de escritorio XDG o `zenity`. Mientras tanto, escribe la ruta de la carpeta.
+
+### Otro error
+
+Pasa el ratón sobre la columna **Details** para leer el mensaje completo.
+
+## Compatibilidad
+
+En Linux funciona con glibc 2.17 o posterior, en X11 y Wayland, y necesita las bibliotecas habituales de
+cualquier escritorio. En ambos sistemas hace falta OpenGL.
+
+En distribuciones con musl (Alpine, Void musl) y en NixOS, compílalo allí con `cargo build --release`.
+No se ha probado en ellas.
+
+## Desarrollo
+
+```sh
+cargo run
+cargo test    # incluye descargas reales desde un servidor local
+
+./build-portable.sh   # dist/fetchpkg-gui, para cualquier Linux con glibc
+./build-windows.sh    # dist/fetchpkg-gui-windows-x64.zip, desde Linux con MinGW
 ```
 
-The output is written to `publish\win-x64`.
+En Windows, `cargo build --release` con las herramientas de Visual C++ genera un `.exe` que no necesita
+la DLL.
 
-## Usage
+`.github/workflows/rust.yml` ejecuta las pruebas en Linux y Windows, y prueba el navegador integrado de
+Windows con `ci/windows_browser.py` y un sitio de demostración local.
 
-1. Choose an output directory.
-2. Either paste a Sony manifest/PKG URL and click **Add**, or open
-   **PROSPEROPatches…**.
-3. In the embedded site, search by a title ID or game name and open the desired
-   update or additional-content entry.
-4. Choose the JSON or SC link for a PS5 update. SC links are converted to the
-   exact sibling JSON URL without changing the revision or hash path. Raw PS5
-   `/app/pkg/` pieces are rejected because their JSON path cannot be inferred.
-   **Find download links** can collect several usable links visible on the page.
-5. Enable **Ignore SSL errors (unsafe)** only when a proxy, TLS inspection appliance,
-   or server with an invalid certificate prevents access. This disables certificate
-   validation for newly started downloads and for newly opened PROSPEROPatches windows.
-6. Select queue entries and click **Start selected**. Existing completed files are
-   not overwritten automatically; a numbered output name is chosen unless a matching
-   resume-state file is present.
+Lo que depende del sistema está en `src/disk.rs`, `src/browser/linux.rs` y `src/browser/windows.rs`.
 
-The default is eight concurrent requests with 16 MiB ranges. Increasing the
-connection count can reduce performance or trigger CDN throttling. Values between
-4 and 12 are usually a sensible starting point.
+En Wine falla la prueba `resumes_after_cancel`, porque ignora los archivos dispersos, y el navegador
+integrado no carga páginas. En Windows funcionan ambos.
 
-## PS5 manifest URL handling
+## Licencia
 
-For PS5 title updates, the manifest has this form:
-
-```text
-https://sgst.prod.dl.playstation.net/sgst/prod/00/<TITLE_ID>/app/info/<REVISION>/f_<HASH>/<CONTENT_ID>.json
-```
-
-The matching `_sc.pkg` is in the same directory, so replacing only `_sc.pkg` with
-`.json` is safe. Application package pieces are under `/app/pkg/` and can use a
-different revision and hash; changing `_0.pkg` or `-DP.pkg` to `.json` in that path
-produces an invalid URL and is no longer attempted. HTTP failures now include the
-exact request URL in the queue details.
-
-## Sparse-file behavior
-
-The program first marks the destination handle as sparse, then sets its logical
-length to `originalFileSize`. NTFS allocates physical clusters only for ranges that
-are actually written. This avoids the long full-file zero-fill/preallocation step
-and permits out-of-order range writes.
-
-Explorer still displays the final logical file size. To inspect physical allocation,
-use PowerShell or `fsutil sparse queryflag <file>` and compare `Size` with
-`Size on disk` in file properties.
-
-## Resume format
-
-After each completed range, the program atomically updates:
-
-```text
-<output>.fetchpkg.state.json
-```
-
-The state is accepted only when its schema version, manifest URL, final logical
-size, output-initialization marker, and SHA-256 fingerprint of every manifest piece
-match. It is deleted only after the output has been flushed and all configured hash
-checks succeed. Cancelling the application preserves both the partial sparse PKG
-and this state file.
-
-## Notes
-
-- TLS certificate verification is enabled by default. The optional **Ignore SSL
-  errors (unsafe)** checkbox accepts expired, self-signed, hostname-mismatched, and
-  otherwise untrusted certificates. Use it only on networks and servers you trust.
-- Only public URLs selected by the user are downloaded. The program does not
-  authenticate to PlayStation Network, decrypt packages, bypass licenses, or
-  install content.
-- The PROSPEROPatches site and Sony CDN can change independently of this project.
-  The WebView2 integration is deliberately isolated in `ProsperoBrowserForm.cs`.
-
-## License
-
-GPL-3.0-or-later, matching the upstream fetchpkg licensing model. WebView2 is a
-Microsoft NuGet dependency under its own license. PROSPEROPatches is not bundled
-and is only displayed as an external website.
+GPL-3.0-or-later, como el proyecto original.

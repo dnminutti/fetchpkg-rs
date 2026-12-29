@@ -6,3 +6,5 @@ publish/
 *.suo
 *.fetchpkg.state.json
 *.fetchpkg.state.json.tmp
+/target/
+/dist/
