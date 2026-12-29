@@ -6,6 +6,8 @@ It downloads official PlayStation package data referenced by Sony JSON manifests
 merges manifest pieces directly into the final PKG, and also supports direct
 single-PKG URLs when no JSON manifest exists.
 
+**Rust version for Linux and Windows:** see [`linux/`](linux/README.md).
+
 ## Implemented features
 
 - Native Windows Forms interface for Visual Studio 2022 and .NET 8.

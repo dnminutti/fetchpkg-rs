@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=FetchPkg
+Comment=Download and merge official PlayStation packages
+Comment[es]=Descarga y une paquetes oficiales de PlayStation
+Exec=fetchpkg-gui %U
+Icon=fetchpkg-gui
+Terminal=false
+Categories=Network;FileTransfer;
+StartupWMClass=fetchpkg-gui
