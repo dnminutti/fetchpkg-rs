@@ -2,15 +2,16 @@
 
 Usage: python windows_browser.py path/to/fetchpkg-gui.exe [screenshot.png]
 
-WebView2 resolves the real host name to a local HTTPS server, so nothing reaches the internet
-site and the program needs no test hooks. The program must run with --ignore-ssl because the
-certificate is self-signed.
+The hosts file must point www.prosperopatches.com to 127.0.0.1, as the CI workflow does, so nothing
+reaches the internet site and the program needs no test hooks. The program runs with --ignore-ssl
+because the certificate is self-signed.
 """
 
 import ctypes
 import http.server
 import os
 import queue
+import socket
 import ssl
 import subprocess
 import sys
@@ -120,6 +121,7 @@ def step(name):
 
 def main():
     program = os.path.abspath(sys.argv[1])
+    assert socket.gethostbyname(HOST) == "127.0.0.1", f"{HOST} must point to 127.0.0.1 in the hosts file"
     folder = tempfile.mkdtemp()
     certificate, key = os.path.join(folder, "cert.pem"), os.path.join(folder, "key.pem")
     subprocess.run(
@@ -127,16 +129,14 @@ def main():
          "-keyout", key, "-out", certificate],
         check=True, capture_output=True,
     )
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 443), Site)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(certificate, key)
-    server.socket = context.wrap_socket(server.socket, server_side=True)
+    server.socket = context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
-    rules = f"MAP {HOST} 127.0.0.1:{server.server_port}, MAP * ~NOTFOUND"
-    environment = os.environ | {"WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS": f'--host-resolver-rules="{rules}"'}
     process = subprocess.Popen(
-        [program, "--browser", "--ignore-ssl"], stdout=subprocess.PIPE, text=True, env=environment
+        [program, "--browser", "--ignore-ssl"], stdout=subprocess.PIPE, text=True
     )
     threading.Thread(target=lambda: [links.put(line.strip()) for line in process.stdout], daemon=True).start()
 
@@ -145,6 +145,13 @@ def main():
     user32.FindWindowExW.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p]
     user32.SendMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_void_p]
     user32.PostMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t]
+
+    def screenshot():
+        if len(sys.argv) > 2:
+            from PIL import ImageGrab
+
+            ImageGrab.grab().save(sys.argv[2])
+
     try:
         wait_request("/", seconds=90)
         step("the home page loads")
@@ -188,11 +195,8 @@ def main():
         time.sleep(2)
         user32.PostMessageW(window, WM_COMMAND, COLLECT, 0)
         assert wait_request("/overlay")["count"] == ["2"], "the picker must list two links"
-        if len(sys.argv) > 2:
-            from PIL import ImageGrab
-
-            time.sleep(0.7)
-            ImageGrab.grab().save(sys.argv[2])
+        time.sleep(0.7)
+        screenshot()
         expect_links(*PICKED)
         step("the picker sends the chosen links")
         search("Other Name")
@@ -204,6 +208,9 @@ def main():
         assert process.wait(20) == 0, f"exit status {process.returncode}"
         assert links.empty(), f"unexpected link: {links.get()}"
         step("the window closes cleanly")
+    except BaseException:
+        screenshot()
+        raise
     finally:
         if process.poll() is None:
             process.kill()

@@ -27,17 +27,19 @@ puedes ejecutar ese archivo directamente, sin instalar nada.
 
 ### Windows 10 y 11 (64 bits)
 
-1. Descomprime `fetchpkg-gui-windows-x64.zip`.
-2. Abre `fetchpkg-gui.exe`. Deja `WebView2Loader.dll` en la misma carpeta: sin él no arranca.
+1. En [Actions](https://github.com/dnminutti/fetchpkg-gui/actions/workflows/rust.yml), abre la última
+   ejecución correcta y descarga `fetchpkg-gui-windows-x64` (hay que iniciar sesión en GitHub).
+2. Descomprímelo y abre `fetchpkg-gui.exe`.
+
+Si tu `.zip` incluye `WebView2Loader.dll`, déjalo junto al `.exe`: esa variante no arranca sin él.
 
 No necesita instalación ni .NET. El programa no está firmado, así que Windows puede mostrar un aviso la
 primera vez.
 
 ![Una descarga con la versión de Windows, ejecutada en Wine](docs/08-windows.png)
 
-> La versión de Windows se ha probado en Wine, no en un Windows real. Allí funcionan la ventana y las
-> descargas, pero el navegador integrado no llegó a cargar páginas, así que está sin comprobar. Si te
-> falla, pega los enlaces a mano.
+> En cada cambio, GitHub prueba en Windows el motor de descargas y el navegador integrado. La ventana
+> principal solo se ha probado en Wine.
 
 ## Cómo usarlo
 
@@ -173,11 +175,15 @@ cargo test    # incluye descargas reales desde un servidor local
 ```
 
 En Windows, `cargo build --release` con las herramientas de Visual C++ genera un `.exe` que no necesita
-la DLL (esta vía no se ha probado).
+la DLL.
+
+`.github/workflows/rust.yml` ejecuta las pruebas en Linux y Windows, y prueba el navegador integrado de
+Windows con `ci/windows_browser.py` y un sitio de demostración local.
 
 Lo que depende del sistema está en `src/disk.rs`, `src/browser/linux.rs` y `src/browser/windows.rs`.
 
-La prueba `resumes_after_cancel` falla en Wine porque Wine ignora los archivos dispersos.
+En Wine falla la prueba `resumes_after_cancel`, porque ignora los archivos dispersos, y el navegador
+integrado no carga páginas. En Windows funcionan ambos.
 
 ## Licencia
 
