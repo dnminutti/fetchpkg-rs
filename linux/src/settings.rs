@@ -11,6 +11,8 @@ pub struct Settings {
     pub verify: bool,
     pub ignore_ssl: bool,
     pub proxy: String,
+    /// Whether the guide opens with the program.
+    pub show_guide: bool,
 }
 
 impl Default for Settings {
@@ -21,8 +23,10 @@ impl Default for Settings {
             segment_mib: 16,
             sparse: true,
             verify: true,
-            ignore_ssl: false,
+            // Sony's PS5 hosts use a private authority, so they fail without this.
+            ignore_ssl: true,
             proxy: String::new(),
+            show_guide: true,
         }
     }
 }

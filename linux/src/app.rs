@@ -27,6 +27,16 @@ const ENGINE: &str = "Microsoft Edge WebView2 Runtime";
 #[cfg(not(windows))]
 const ENGINE: &str = "WebKitGTK (libwebkit2gtk-4.1 or 4.0)";
 
+const GUIDE: [&str; 5] = [
+    "Pulsa el botón «PROSPEROPatches…», arriba a la derecha.",
+    "Busca el juego y abre la actualización que te interese.",
+    "Haz clic en «SC», el botón marcado en rojo:",
+    "La actualización se añade a la cola, pero no empieza sola. Ya puedes cerrar la ventana del navegador.",
+    "Selecciona la actualización en la lista y pulsa «Start selected», abajo a la izquierda.",
+];
+/// Index of the step that the picture illustrates.
+const GUIDE_IMAGE_AFTER: usize = 2;
+
 enum Event {
     Folder(PathBuf),
     Link(String),
@@ -45,6 +55,9 @@ struct App {
     message: String,
     /// Title and text of the open notice.
     notice: Option<(String, String)>,
+    guide_open: bool,
+    /// Picture of the guide, loaded when it first opens.
+    guide_image: Option<egui::TextureHandle>,
     confirm_close: bool,
     closing: bool,
     choosing_folder: bool,
@@ -72,8 +85,11 @@ pub fn run(links: Vec<String>) -> eframe::Result {
         Box::new(move |creation| {
             let context = creation.egui_ctx.clone();
             let (sender, events) = channel();
+            let settings = Settings::load();
             let mut app = App {
-                settings: Settings::load(),
+                guide_open: settings.show_guide,
+                guide_image: None,
+                settings,
                 queue: Queue::new(move || context.request_repaint())?,
                 jobs: Vec::new(),
                 selected: HashSet::new(),
@@ -215,6 +231,9 @@ impl App {
             {
                 open_folder(&job.output);
             }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                self.guide_open |= ui.button("Guía").clicked();
+            });
             if remove {
                 self.jobs.retain(|job| !self.selected.contains(&job.id) || job.is_active());
                 self.selected.retain(|id| self.jobs.iter().any(|job| job.id == *id));
@@ -432,6 +451,49 @@ impl App {
         }
     }
 
+    fn guide(&mut self, context: &egui::Context) {
+        let image = self.guide_image.get_or_insert_with(|| {
+            let png = eframe::icon_data::from_png_bytes(include_bytes!("../packaging/guide.png"))
+                .expect("the guide picture is a valid PNG");
+            let size = [png.width as usize, png.height as usize];
+            let pixels = egui::ColorImage::from_rgba_unmultiplied(size, &png.rgba);
+            // Without mipmaps, thin lines fade when the picture is reduced.
+            let options = egui::TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear));
+            context.load_texture("guide", pixels, options)
+        });
+        let settings = &mut self.settings;
+        let modal = egui::Modal::new(egui::Id::unique("guide")).show(context, |ui| {
+            ui.set_width(620.0);
+            ui.heading("Cómo descargar una actualización");
+            ui.add_space(6.0);
+            // Leaves room for the title and the buttons in small windows.
+            let height = (context.content_rect().height() - 130.0).max(120.0);
+            egui::ScrollArea::vertical().max_height(height).show(ui, |ui| {
+                for (number, step) in GUIDE.iter().enumerate() {
+                    ui.label(format!("{}. {step}", number + 1));
+                    if number == GUIDE_IMAGE_AFTER {
+                        ui.add_space(4.0);
+                        ui.vertical_centered(|ui| ui.add(egui::Image::new(&*image).max_width(500.0)));
+                        ui.add_space(4.0);
+                    }
+                }
+            });
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                let mut hide = !settings.show_guide;
+                ui.checkbox(&mut hide, "No volver a mostrar");
+                settings.show_guide = !hide;
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.button("Entendido").clicked())
+                    .inner
+            })
+            .inner
+        });
+        if modal.inner || modal.should_close() {
+            self.guide_open = false;
+            self.save_settings();
+        }
+    }
+
     fn dialogs(&mut self, context: &egui::Context) {
         if self.confirm_close {
             let modal = egui::Modal::new(egui::Id::unique("close")).show(context, |ui| {
@@ -464,6 +526,8 @@ impl App {
             if modal.inner || modal.should_close() {
                 self.notice = None;
             }
+        } else if self.guide_open {
+            self.guide(context);
         }
     }
 

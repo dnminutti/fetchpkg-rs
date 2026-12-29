@@ -43,6 +43,11 @@ primera vez.
 
 ## Cómo usarlo
 
+Al abrir el programa aparece una guía rápida. Marca **No volver a mostrar** si no quieres verla más; el
+botón **Guía**, abajo a la derecha, la vuelve a abrir.
+
+![Guía rápida](docs/09-guia.png)
+
 Los paquetes `DEMO` de las capturas son archivos de prueba servidos localmente, no juegos reales.
 
 ### 1. Elige la carpeta de destino
@@ -82,8 +87,8 @@ Pega uno o varios enlaces en **Manifest or PKG URL** y pulsa **Enter** o **Add**
 
 ### 4. Inicia la descarga
 
-Para enlaces de PS5, marca antes **Ignore SSL errors (unsafe)** ([por qué](#error-de-certificado)).
-Después pulsa **Start all**, o selecciona filas y pulsa **Start selected**. Se descargan de una en una.
+Los enlaces de PS5 necesitan **Ignore SSL errors (unsafe)**, que viene marcado
+([por qué](#error-de-certificado)). Pulsa **Start all**, o selecciona filas y pulsa **Start selected**. Se descargan de una en una.
 
 ![Una descarga completada, otra en curso y otra en espera](docs/05-descargando.png)
 
@@ -113,7 +118,7 @@ Vuelve a añadir el mismo enlace con la misma carpeta de destino e iníciala. No
 | **Segment MiB** | Tamaño de cada parte que se pide al servidor | 16 |
 | **Sparse files** | Ocupa disco a medida que descarga, en vez de reservarlo todo al inicio | Sí |
 | **Verify piece hashes** | Comprueba cada pieza y vuelve a descargar las dañadas | Sí |
-| **Ignore SSL errors (unsafe)** | No comprueba los certificados | No |
+| **Ignore SSL errors (unsafe)** | No comprueba los certificados, tampoco en el navegador integrado | Sí |
 | **Proxy** | Dirección `http://` o `socks5://` | Vacío |
 
 Se guardan en `~/.config/fetchpkg-gui/settings.json` o, en Windows, en
@@ -131,8 +136,8 @@ vez del enlace JSON o SC.
 ### Error de certificado
 
 Sony firma `sgst.prod.dl.playstation.net` con una autoridad privada que ningún sistema reconoce. Marca
-**Ignore SSL errors (unsafe)** y vuelve a iniciar la descarga. Con esa opción nada demuestra que el
-servidor sea de Sony, así que úsala solo en una red de confianza.
+**Ignore SSL errors (unsafe)**, si lo habías desmarcado, y vuelve a iniciar la descarga. Con esa opción
+nada demuestra que el servidor sea de Sony, así que úsala solo en una red de confianza.
 
 ### El sitio se abre en mi navegador habitual
 
